@@ -21,76 +21,65 @@ import com.revio.security.JwtService;
 
 @Service
 public class UserServiceImpl implements UserService {
-	
-	private final UserRepository repo;
-	private final PasswordEncoder passwordEncoder;
-	private final JwtService jwtService;
-	
-	
 
-	public UserServiceImpl(UserRepository repo, PasswordEncoder passwordEncoder, JwtService jwtService) {
-		super();
-		this.repo = repo;
-		this.passwordEncoder = passwordEncoder;
-		this.jwtService = jwtService;
-	}
+    private final UserRepository repo;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
-	@Override
-	public MessageResponse register(RegisterRequest request) {
+    public UserServiceImpl(UserRepository repo,
+                           PasswordEncoder passwordEncoder,
+                           JwtService jwtService) {
+        this.repo = repo;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+    }
 
-	    if(repo.existsByEmail(request.getEmail())) {
-	        throw new EmailAlreadyExistsException("Email already exists!");
-	    }
+    @Override
+    public MessageResponse register(RegisterRequest request) {
 
-	    User user = new User();
+        if (repo.existsByEmail(request.getEmail())) {
+            throw new EmailAlreadyExistsException("Email already exists!");
+        }
 
-	    user.setName(request.getName());
-	    user.setEmail(request.getEmail());
-	    user.setPassword(passwordEncoder.encode(request.getPassword()));
-	    user.setRole(request.getRole());
+        User user = new User();
+        user.setName(request.getName());
+        user.setEmail(request.getEmail());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setRole(request.getRole());
 
-	    repo.save(user);
+        repo.save(user);
 
-	    return new MessageResponse(
-	            "User registered successfully!"
-	    );
-	}
+        return new MessageResponse("User registered successfully!");
+    }
 
-	@Override
-	public AuthResponse login(LoginRequest request) {
+    @Override
+    public AuthResponse login(LoginRequest request) {
 
-		User user = repo.findByEmail(request.getEmail())
-				.orElseThrow(() -> new UserNotFoundException("User not found!"));
-		
-		if(!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-			throw new InvalidCredentialsException("Invalid Password!");
-		}
-		String token = jwtService.generateToken(user);
-		
-		return new AuthResponse(token, "Login Successful!");
-	}
+        User user = repo.findByEmail(request.getEmail())
+                .orElseThrow(() -> new UserNotFoundException("User not found!"));
 
-	@Override
-	public UserResponse getUserById(Long id) {
-		User user = repo.findById(id)
-				.orElseThrow(() -> new UserNotFoundException("User not found!"));
-		return UserMapper.toUserResponse(user);
-	}
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new InvalidCredentialsException("Invalid Password!");
+        }
 
-	@Override
-	public List<UserResponse> getAllUsers() {
-		List<User> users= repo.findAll();
-		
-		List<UserResponse> responses = new ArrayList<>();
-		
-		for(User user:users) {
-			responses.add(
-					UserMapper.toUserResponse(user));
-		}
-		return responses;
-	}
-	
-	
-	
+        String token = jwtService.generateToken(user);
+        return new AuthResponse(token, "Login Successful!");
+    }
 
+    @Override
+    public UserResponse getUserById(Long id) {
+        User user = repo.findById(id)
+                .orElseThrow(() -> new UserNotFoundException("User not found!"));
+        return UserMapper.toUserResponse(user);
+    }
+
+    @Override
+    public List<UserResponse> getAllUsers() {
+        List<User> users = repo.findAll();
+        List<UserResponse> responses = new ArrayList<>();
+        for (User user : users) {
+            responses.add(UserMapper.toUserResponse(user));
+        }
+        return responses;
+    }
 }

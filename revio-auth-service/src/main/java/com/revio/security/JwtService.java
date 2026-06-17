@@ -8,6 +8,7 @@ import java.util.Map;
 import javax.crypto.SecretKey;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import com.revio.entity.User;
@@ -26,7 +27,6 @@ public class JwtService {
     private long jwtExpiration;
 
     private SecretKey getSigningKey() {
-
         return Keys.hmacShaKeyFor(
                 secretKey.getBytes(StandardCharsets.UTF_8)
         );
@@ -35,7 +35,6 @@ public class JwtService {
     public String generateToken(User user) {
 
         Map<String, Object> claims = new HashMap<>();
-
         claims.put("role", user.getRole());
         claims.put("userId", user.getId());
 
@@ -43,48 +42,40 @@ public class JwtService {
                 .claims(claims)
                 .subject(user.getEmail())
                 .issuedAt(new Date())
-                .expiration(
-                        new Date(
-                                System.currentTimeMillis()
-                                        + jwtExpiration
-                        )
-                )
+                .expiration(new Date(System.currentTimeMillis() + jwtExpiration))
                 .signWith(getSigningKey())
                 .compact();
     }
 
     public String extractEmail(String token) {
-
-        return extractAllClaims(token)
-                .getSubject();
+        return extractAllClaims(token).getSubject();
     }
 
     public String extractRole(String token) {
-
-        return extractAllClaims(token)
-                .get("role")
-                .toString();
+        return extractAllClaims(token).get("role").toString();
     }
 
     public Long extractUserId(String token) {
-
-        return extractAllClaims(token)
-                .get("userId", Long.class);
+        return extractAllClaims(token).get("userId", Long.class);
     }
 
-    public boolean isTokenValid(String token) {
-        return !isTokenExpired(token);
+    /**
+     * Validates that:
+     * 1. The token belongs to the given user (email matches)
+     * 2. The token is not expired
+     *
+     * Always bind the token to the UserDetails — never just check expiry alone.
+     */
+    public boolean isTokenValid(String token, UserDetails userDetails) {
+        final String email = extractEmail(token);
+        return email.equals(userDetails.getUsername()) && !isTokenExpired(token);
     }
-    
+
     private boolean isTokenExpired(String token) {
-
-        return extractAllClaims(token)
-                .getExpiration()
-                .before(new Date());
+        return extractAllClaims(token).getExpiration().before(new Date());
     }
 
     private Claims extractAllClaims(String token) {
-
         return Jwts.parser()
                 .verifyWith(getSigningKey())
                 .build()

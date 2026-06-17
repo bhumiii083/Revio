@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Collections;
 
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
@@ -37,28 +36,36 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         String authHeader = request.getHeader("Authorization");
 
-        String token = null;
-        String email = null;
-
-        // 1. Extract token
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            token = authHeader.substring(7);
-            email = jwtService.extractEmail(token);
+        // Skip if no Bearer token present
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            filterChain.doFilter(request, response);
+            return;
         }
 
-        // 2. If email exists & not already authenticated
+        String token = authHeader.substring(7);
+        String email = null;
+
+        try {
+            email = jwtService.extractEmail(token);
+        } catch (Exception e) {
+            // Invalid token — just continue unauthenticated
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        // Only authenticate if email extracted and not already authenticated
         if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
             UserDetails userDetails = userDetailsService.loadUserByUsername(email);
 
-            // 3. Validate token
-            if (jwtService.isTokenValid(token)) {
+            // Validate token is not expired AND belongs to this user
+            if (jwtService.isTokenValid(token, userDetails)) {
 
                 UsernamePasswordAuthenticationToken authToken =
                         new UsernamePasswordAuthenticationToken(
                                 userDetails,
                                 null,
-                                Collections.emptyList()
+                                userDetails.getAuthorities()  // carries ROLE_ADMIN / ROLE_DEVELOPER / ROLE_REVIEWER
                         );
 
                 authToken.setDetails(
