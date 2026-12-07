@@ -4,6 +4,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.revio.entity.AuditLog;
 
-public interface AuditLogRepository extends JpaRepository<AuditLog , Long> {
-
+public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 }

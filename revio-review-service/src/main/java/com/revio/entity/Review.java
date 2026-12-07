@@ -2,97 +2,97 @@ package com.revio.entity;
 
 import java.time.LocalDateTime;
 
+import com.revio.common.security.ActorType;
+
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name= "reviews")
+@Table(name = "reviews", indexes = {
+        @Index(name = "idx_review_sub", columnList = "submissionId"),
+        @Index(name = "idx_review_reviewer", columnList = "reviewerId") })
 public class Review {
 
-	@Id
-	@GeneratedValue(strategy=GenerationType.IDENTITY)
-	private Long id;
-	
-	private Long submissionId;
-	private Long reviewerId;
-	private String reviewerEmail;
-	
-	@Enumerated(EnumType.STRING)
-	private ReviewDecision decision;
-	
-	private LocalDateTime reviewedAt;
-	
-	public Review() {
-		// TODO Auto-generated constructor stub
-	}
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-	public Review(Long id, Long submissionId, Long reviewerId, String reviewerEmail, ReviewDecision decision,
-			LocalDateTime reviewedAt) {
-		super();
-		this.id = id;
-		this.submissionId = submissionId;
-		this.reviewerId = reviewerId;
-		this.reviewerEmail = reviewerEmail;
-		this.decision = decision;
-		this.reviewedAt = reviewedAt;
-	}
+    private Long submissionId;
+    private Long reviewerId;
+    private String reviewerEmail;
 
-	public Long getId() {
-		return id;
-	}
+    @Enumerated(EnumType.STRING)
+    private ReviewDecision decision;
 
-	public void setId(Long id) {
-		this.id = id;
-	}
+    private LocalDateTime reviewedAt;
 
-	public Long getSubmissionId() {
-		return submissionId;
-	}
+    @Column(length = 2000)
+    private String summary;
 
-	public void setSubmissionId(Long submissionId) {
-		this.submissionId = submissionId;
-	}
+    @Enumerated(EnumType.STRING)
+    private ActorType actorType;
 
-	public Long getReviewerId() {
-		return reviewerId;
-	}
+    @Column(length = 36)
+    private String sessionId;
 
-	public void setReviewerId(Long reviewerId) {
-		this.reviewerId = reviewerId;
-	}
+    /** Null when no human attention was measured (bot reviews). */
+    private Double coveragePct;
+    private Boolean overridden;
+    @Column(length = 1000)
+    private String overrideReason;
+    @Column(length = 64)
+    private String headSha;
 
-	public String getReviewerEmail() {
-		return reviewerEmail;
-	}
+    @Column(length = 36)
+    private String receiptId;
 
-	public void setReviewerEmail(String reviewerEmail) {
-		this.reviewerEmail = reviewerEmail;
-	}
+    @Enumerated(EnumType.STRING)
+    private ReceiptStatus receiptStatus;
 
-	public ReviewDecision getDecision() {
-		return decision;
-	}
+    public Review() {
+    }
 
-	public void setDecision(ReviewDecision decision) {
-		this.decision = decision;
-	}
+    @PrePersist
+    public void prePersist() {
+        reviewedAt = LocalDateTime.now();
+    }
 
-	public LocalDateTime getReviewedAt() {
-		return reviewedAt;
-	}
-
-	public void setReviewedAt(LocalDateTime reviewedAt) {
-		this.reviewedAt = reviewedAt;
-	}
-	
-	@PrePersist
-	public void prePersist() {
-	    reviewedAt = LocalDateTime.now();
-	}
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+    public Long getSubmissionId() { return submissionId; }
+    public void setSubmissionId(Long submissionId) { this.submissionId = submissionId; }
+    public Long getReviewerId() { return reviewerId; }
+    public void setReviewerId(Long reviewerId) { this.reviewerId = reviewerId; }
+    public String getReviewerEmail() { return reviewerEmail; }
+    public void setReviewerEmail(String reviewerEmail) { this.reviewerEmail = reviewerEmail; }
+    public ReviewDecision getDecision() { return decision; }
+    public void setDecision(ReviewDecision decision) { this.decision = decision; }
+    public LocalDateTime getReviewedAt() { return reviewedAt; }
+    public void setReviewedAt(LocalDateTime reviewedAt) { this.reviewedAt = reviewedAt; }
+    public String getSummary() { return summary; }
+    public void setSummary(String summary) { this.summary = summary; }
+    public ActorType getActorType() { return actorType == null ? ActorType.HUMAN : actorType; }
+    public void setActorType(ActorType actorType) { this.actorType = actorType; }
+    public String getSessionId() { return sessionId; }
+    public void setSessionId(String sessionId) { this.sessionId = sessionId; }
+    public Double getCoveragePct() { return coveragePct; }
+    public void setCoveragePct(Double coveragePct) { this.coveragePct = coveragePct; }
+    public boolean isOverridden() { return overridden != null && overridden; }
+    public void setOverridden(boolean overridden) { this.overridden = overridden; }
+    public String getOverrideReason() { return overrideReason; }
+    public void setOverrideReason(String overrideReason) { this.overrideReason = overrideReason; }
+    public String getHeadSha() { return headSha; }
+    public void setHeadSha(String headSha) { this.headSha = headSha; }
+    public String getReceiptId() { return receiptId; }
+    public void setReceiptId(String receiptId) { this.receiptId = receiptId; }
+    public ReceiptStatus getReceiptStatus() { return receiptStatus; }
+    public void setReceiptStatus(ReceiptStatus receiptStatus) { this.receiptStatus = receiptStatus; }
 }

@@ -1,7 +1,7 @@
 package com.revio.entity;
 
 public enum ReviewDecision {
-
-	APPROVED,
-	REJECTED
+    APPROVED,
+    REJECTED,
+    CHANGES_REQUESTED
 }

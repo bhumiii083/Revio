@@ -1,39 +1,31 @@
 package com.revio.controller;
 
-import java.util.List;
-
-import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.revio.dto.AuditLogResponse;
+import com.revio.common.web.PageResponse;
+import com.revio.dto.AuditDtos.AuditLogResponse;
 import com.revio.service.AuditService;
 
+/** Read-only. Audit entries are written by the services only; there is no endpoint to create them. */
 @RestController
-@CrossOrigin
 @RequestMapping("/admin")
+@PreAuthorize("hasRole('ADMIN')")
 public class AdminController {
 
-	private final AuditService auditService;
-	
-	public AdminController(
+    private final AuditService audit;
 
-            AuditService auditService) {
-
-        this.auditService = auditService;
-
+    public AdminController(AuditService audit) {
+        this.audit = audit;
     }
-	
-	@PostMapping("/logs")
-	public void saveLog(@RequestParam String action, @RequestParam String performedBy) {
-		auditService.saveLog(action, performedBy);
-	}
-	
-	@GetMapping("/logs")
-	public List<AuditLogResponse> getAllLogs(){
-		return auditService.getAllLogs();
-	}
+
+    @GetMapping("/logs")
+    public ResponseEntity<PageResponse<AuditLogResponse>> logs(@RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return ResponseEntity.ok(audit.page(page, size));
+    }
 }

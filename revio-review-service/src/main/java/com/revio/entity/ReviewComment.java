@@ -9,84 +9,73 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name="review_comments")
+@Table(name = "review_comments", indexes = {
+        @Index(name = "idx_comment_review", columnList = "reviewId"),
+        @Index(name = "idx_comment_session", columnList = "sessionId"),
+        @Index(name = "idx_comment_sub", columnList = "submissionId") })
 public class ReviewComment {
 
-	@Id
-	@GeneratedValue(strategy= GenerationType.IDENTITY)
-	private Long id;
-	
-	private Long reviewId;
-	
-	@Column(length=2000)
-	private String commentText;
-	
-	@Enumerated(EnumType.STRING)
-	private IssueType issueType;
-	
-	private LocalDateTime createdAt;
-	
-	public ReviewComment() {
-		// TODO Auto-generated constructor stub
-	}
-	
-	@PrePersist
-	public void prePersist() {
-		createdAt = LocalDateTime.now();
-	}
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-	public ReviewComment(Long id, Long reviewId, String commentText, IssueType issueType, LocalDateTime createdAt) {
-		super();
-		this.id = id;
-		this.reviewId = reviewId;
-		this.commentText = commentText;
-		this.issueType = issueType;
-		this.createdAt = createdAt;
-	}
+    /** Null while the comment belongs to an open review session; set when the review is submitted. */
+    private Long reviewId;
+    @Column(length = 36)
+    private String sessionId;
+    private Long submissionId;
 
-	public Long getId() {
-		return id;
-	}
+    private Long authorId;
+    private String authorEmail;
 
-	public void setId(Long id) {
-		this.id = id;
-	}
+    @Column(length = 2000)
+    private String commentText;
 
-	public Long getReviewId() {
-		return reviewId;
-	}
+    @Enumerated(EnumType.STRING)
+    private IssueType issueType;
 
-	public void setReviewId(Long reviewId) {
-		this.reviewId = reviewId;
-	}
+    @Column(length = 500)
+    private String filePath;
+    private Long hunkId;
+    private Integer lineNumber;
 
-	public String getCommentText() {
-		return commentText;
-	}
+    private LocalDateTime createdAt;
 
-	public void setCommentText(String commentText) {
-		this.commentText = commentText;
-	}
+    public ReviewComment() {
+    }
 
-	public IssueType getIssueType() {
-		return issueType;
-	}
+    @PrePersist
+    public void prePersist() {
+        createdAt = LocalDateTime.now();
+    }
 
-	public void setIssueType(IssueType issueType) {
-		this.issueType = issueType;
-	}
-
-	public LocalDateTime getCreatedAt() {
-		return createdAt;
-	}
-
-	public void setCreatedAt(LocalDateTime createdAt) {
-		this.createdAt = createdAt;
-	}
-	
-	
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+    public Long getReviewId() { return reviewId; }
+    public void setReviewId(Long reviewId) { this.reviewId = reviewId; }
+    public String getSessionId() { return sessionId; }
+    public void setSessionId(String sessionId) { this.sessionId = sessionId; }
+    public Long getSubmissionId() { return submissionId; }
+    public void setSubmissionId(Long submissionId) { this.submissionId = submissionId; }
+    public Long getAuthorId() { return authorId; }
+    public void setAuthorId(Long authorId) { this.authorId = authorId; }
+    public String getAuthorEmail() { return authorEmail; }
+    public void setAuthorEmail(String authorEmail) { this.authorEmail = authorEmail; }
+    public String getCommentText() { return commentText; }
+    public void setCommentText(String commentText) { this.commentText = commentText; }
+    public IssueType getIssueType() { return issueType; }
+    public void setIssueType(IssueType issueType) { this.issueType = issueType; }
+    public String getFilePath() { return filePath; }
+    public void setFilePath(String filePath) { this.filePath = filePath; }
+    public Long getHunkId() { return hunkId; }
+    public void setHunkId(Long hunkId) { this.hunkId = hunkId; }
+    public Integer getLineNumber() { return lineNumber; }
+    public void setLineNumber(Integer lineNumber) { this.lineNumber = lineNumber; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

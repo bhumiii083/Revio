@@ -1,676 +1,97 @@
-# Revio
+# Revio — code review with receipts
 
-**Revio** is a Spring Boot-based collaborative code review platform organized as a set of microservices. The repository contains an API Gateway, authentication service, Eureka service-discovery server, and review service.
+Revio is a Spring Boot microservices platform for code review. Beyond the usual submit → review → approve flow, it
+**measures how much of a change a reviewer actually looked at** and issues a **signed, tamper-evident receipt** for every
+review decision.
 
-## Overview
+## What makes it different
 
-Revio models a code-review workflow where a developer creates a submission containing project/repository information, a reviewer reviews the submission and records a decision, comments can be attached to reviews, and system actions can be recorded through audit logs.
+**Review Receipts (Feature A).** When a reviewer opens a submission, Revio freezes the diff into a *review session*.
+The frontend reports how long each hunk was visible. A hunk counts as *viewed* once dwell time reaches
+`min(20 s, 1.5 s + 250 ms × changed lines)`. Default approval policy: at least **80 %** line-weighted coverage **and**
+every hunk with risk ≥ 70 viewed — otherwise the reviewer must give an `overrideReason` (≥ 20 chars), which is recorded.
+Each decision produces a receipt: canonical JSON → SHA-256 → chained to the previous receipt → signed with Ed25519.
+Anyone can verify a receipt at `GET /receipts/{id}/verify` without logging in.
 
-The current project focuses on the backend/service layer. A frontend application is not included in the repository.
+*Honest limit:* dwell time is a proxy for attention, not proof of understanding. Dwell is clamped to wall-clock × 3 + 5 s
+and 30 s per event to make trivial gaming harder.
 
----
+**Dependency/risk-ordered review (Feature D).** Files are ordered so that what a change *depends on* is reviewed first
+(heuristic import analysis + Kahn's algorithm), with rule-based risk (0–100, with reasons) as the tie-break.
+Modes: `DEPENDENCY` (default), `RISK`, `ALPHABETICAL` via `?order=`.
+
+**AI-assisted disclosure.** Submissions declare whether AI tools were used (tool + verification notes required).
+Bot reviewers (`actorType=BOT`) are recorded and receipted but never decide a submission's status.
 
 ## Architecture
 
-```text
-                         ┌──────────────────────┐
-                         │     API Gateway      │
-                         │        :9000         │
-                         └──────────┬───────────┘
-                                    │
-                                    ▼
-                         ┌──────────────────────┐
-                         │  Eureka Discovery    │
-                         │        :8761         │
-                         └───────┬───────┬──────┘
-                                 │       │
-                    ┌────────────▼─┐   ┌─▼──────────────┐
-                    │ Auth Service │   │ Review Service │
-                    │    :9004     │   │    :9005       │
-                    └───────┬──────┘   └──────┬─────────┘
-                            │                 │
-                            ▼                 ▼
-                         MySQL             MySQL
+| Module | Port | Purpose |
+|---|---|---|
+| `revio-common` | – | Shared security (JWT, filter chain, method security), error format, JSON helper |
+| `revio-discovery-server` | 8761 | Eureka |
+| `revio-api-gateway` | 9000 | Single entry point; validates JWT too |
+| `revio-auth-service` | 9004 | Users, login, refresh tokens |
+| `revio-review-service` | 9005 | Submissions, sessions, coverage, reviews, GitHub |
+| `revio-receipt-service` | 9006 | Signing + hash chain + verification |
+| `revio-frontend` | 3000 | React + Vite techno UI (talks only to the gateway) |
+
+Security is identical everywhere because every service imports `revio-common`: stateless JWT, CSRF off, everything
+authenticated except an explicit `revio.security.public-paths` allow-list, `@PreAuthorize` on controllers, JSON 401/403.
+Service-to-service calls (review → receipt) use a 60-second `SERVICE` JWT that users can never obtain.
+
+## Run it
+
+```bash
+cp .env.example .env     # then edit: JWT_SECRET (32+ chars), passwords, BOOTSTRAP_ADMIN_*, GITHUB_*
+docker compose up --build
 ```
+Gateway: http://localhost:9000. Swagger per service: `/swagger-ui.html`.
+Without Docker: start MySQL, set `JWT_SECRET` (+ `DB_PASSWORD`), then `mvn clean verify` and run each module
+(`discovery → auth → receipt → review → gateway`).
 
-### Services
+Requires Java 17+, Maven 3.9+.
 
-| Service | Responsibility | Port |
-|---|---|---:|
-| `revio-api-gateway` | Entry point for API traffic and gateway routing | 9000 |
-| `revio-discovery-server` | Eureka service registry and discovery | 8761 |
-| `revio-auth-service` | User registration, login, roles and JWT authentication | 9004 |
-| `revio-review-service` | Submissions, reviews, comments and audit logs | 9005 |
+## Environment variables
 
----
+`JWT_SECRET` (required, no default), `DB_URL/DB_USERNAME/DB_PASSWORD`, `BOOTSTRAP_ADMIN_EMAIL/PASSWORD/NAME`,
+`CORS_ALLOWED_ORIGINS`, `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_DEFAULT_BASE_BRANCH`, `GITHUB_PUBLISH_STATUS`,
+`GITHUB_VERIFY_ON_SUBMIT`, `FRONTEND_BASE_URL`, `RECEIPT_SIGNING_PRIVATE_KEY/PUBLIC_KEY` (else a key file is generated
+at `./data/receipt-signing-key.properties` — back it up, and never commit it), `COVERAGE_MIN_PCT`, `COVERAGE_HIGH_RISK`.
 
-## Technology Stack
+## API (via gateway)
 
-- **Java**
-- **Spring Boot**
-- **Spring Security**
-- **Spring Data JPA / Hibernate**
-- **Spring Cloud Gateway**
-- **Netflix Eureka**
-- **JWT**
-- **MySQL**
-- **Maven**
-- **OpenAPI / Swagger**
-- **Resilience4j**
-- **Docker**
-
----
-
-## Repository Structure
-
-```text
-Revio/
-├── revio-api-gateway/
-│   ├── src/
-│   └── pom.xml
-│
-├── revio-auth-service/
-│   ├── src/
-│   │   └── main/
-│   │       ├── java/com/revio/
-│   │       │   ├── controller/
-│   │       │   ├── dto/
-│   │       │   ├── entity/
-│   │       │   ├── exception/
-│   │       │   ├── mapper/
-│   │       │   ├── repo/
-│   │       │   ├── security/
-│   │       │   └── service/
-│   │       └── resources/
-│   └── pom.xml
-│
-├── revio-discovery-server/
-│   ├── src/
-│   └── pom.xml
-│
-├── revio-review-service/
-│   ├── src/
-│   │   └── main/
-│   │       ├── java/com/revio/
-│   │       │   ├── controller/
-│   │       │   ├── dto/
-│   │       │   ├── entity/
-│   │       │   ├── exception/
-│   │       │   ├── repo/
-│   │       │   ├── security/
-│   │       │   └── service/
-│   │       └── resources/
-│   └── pom.xml
-│
-└── .gitignore
-```
-
----
-
-# Authentication & Authorization
-
-The authentication service provides user registration and login functionality and uses Spring Security with JWT-based authentication.
-
-## Registration
-
-```http
-POST /auth/register
-```
-
-A registration request is converted into a `User` entity.
-
-The service:
-
-1. Checks whether the email already exists.
-2. Hashes the password using `BCryptPasswordEncoder`.
-3. Assigns the requested role.
-4. Saves the user using the repository layer.
-
-## Login
-
-```http
-POST /auth/login
-```
-
-The login process:
-
-1. Finds the user using their email.
-2. Verifies the supplied password against the stored BCrypt hash.
-3. Generates a JWT after successful authentication.
-
-The generated JWT contains information including:
-
-- User email
-- User role
-- User ID
-- Issue time
-- Expiration time
-
-The token is signed using the configured JWT secret.
-
-## Security Configuration
-
-The authentication service uses stateless Spring Security.
-
-The JWT authentication filter is placed before Spring Security's `UsernamePasswordAuthenticationFilter`.
-
-The configured authorization rules include:
-
-| Endpoint | Access |
+| Area | Endpoints |
 |---|---|
-| `/auth/**` | Public |
-| `/swagger-ui/**` | Public |
-| `/v3/api-docs/**` | Public |
-| `/users/**` | ADMIN |
-| `/developer/**` | DEVELOPER |
-| `/reviewer/**` | REVIEWER |
-| Other endpoints | Authenticated users |
-
----
-
-# User Roles
-
-The authentication service models three primary roles:
-
-```text
-ADMIN
-DEVELOPER
-REVIEWER
-```
-
-These roles are used for role-based access control through Spring Security.
-
-The repository also contains role-specific developer and reviewer controller classes.
-
-> **Current implementation note:** The `DeveloperController` and `ReviewerController` in the authentication service currently contain placeholder/TODO endpoints. The implemented submission and review functionality currently resides in `revio-review-service`.
-
----
-
-# Review Workflow
-
-The review service contains four main functional areas:
-
-1. Submissions
-2. Reviews
-3. Review comments
-4. Audit logs
-
-## 1. Create a Submission
-
-```http
-POST /submissions
-```
-
-A submission contains information such as:
-
-- Title
-- Description
-- GitHub URL
-- Branch name
-
-New submissions are initially assigned the status:
-
-```text
-PENDING
-```
-
-A corresponding audit-log entry is also created for the submission action.
-
-## 2. View Submissions
-
-### Get submissions for a developer
-
-```http
-GET /submissions/my
-```
-
-Returns submissions associated with the specified developer.
-
-### Get a submission by ID
-
-```http
-GET /submissions/{id}
-```
-
-Returns a submission using its ID.
-
----
-
-# Review Management
-
-## Create a Review
-
-```http
-POST /reviews/{submissionId}
-```
-
-A review is associated with a submission and stores information including:
-
-- Submission ID
-- Reviewer ID
-- Reviewer email
-- Review decision
-- Review timestamp
-
-The review decision is represented using the `ReviewDecision` enum.
-
-When a review is created, the submission status is updated according to the decision:
-
-```text
-APPROVED → APPROVED
-
-Other decision → REJECTED
-```
-
-An audit-log entry is also created for the review action.
-
-## Get Reviews
-
-```http
-GET /reviews/{submissionId}
-```
-
-Returns the reviews associated with a submission.
-
----
-
-# Review Comments
-
-Comments can be attached to individual reviews.
-
-## Add a Comment
-
-```http
-POST /comments/{reviewId}
-```
-
-Adds a comment to a review.
-
-## Get Comments
-
-```http
-GET /comments/{reviewId}
-```
-
-Returns comments associated with a review.
-
-The review service represents comments using the `ReviewComment` entity.
-
----
-
-# Audit Logs
-
-The review service provides endpoints for audit-log operations.
-
-## Create an Audit Log
-
-```http
-POST /admin/logs
-```
-
-Creates an audit-log entry using an action and the person responsible for the action.
-
-## Get Audit Logs
-
-```http
-GET /admin/logs
-```
-
-Returns available audit-log records.
-
-An audit log records:
-
-- ID
-- Action
-- Performed-by value
-- Timestamp
-
----
-
-# Domain Model
-
-The core domain relationships can be represented as:
-
-```text
-Submission
-    │
-    ├── Review
-    │      │
-    │      └── ReviewComment
-    │
-    └── SubmissionStatus
-
-Review
-    └── ReviewDecision
-
-AuditLog
-    └── Records system actions
-```
-
-## Submission Status
-
-Submissions use the `SubmissionStatus` enum.
-
-The current workflow moves submissions through:
-
-```text
-PENDING
-   │
-   ├── APPROVED
-   │
-   └── REJECTED
-```
-
-## Review Decisions
-
-Review decisions are represented by the `ReviewDecision` enum.
-
-## Issue Types
-
-The review service also contains an `IssueType` enum for categorizing review issues.
-
----
-
-# Data Access Layer
-
-The project uses Spring Data repositories for persistence.
-
-### Review Service
-
-Repositories are provided for:
-
-- `Submission`
-- `Review`
-- `ReviewComment`
-- `AuditLog`
-
-### Authentication Service
-
-The authentication service provides repository access for:
-
-- `User`
-
-The service layer sits between controllers and repositories and contains the application-level operations and DTO mapping.
-
----
-
-# DTO-Based API Design
-
-The project separates API request/response objects from persistence entities.
-
-Examples include:
-
-### Authentication
-
-```text
-LoginRequest
-LoginResponse
-RegisterRequest
-UserResponse
-```
-
-### Submissions
-
-```text
-CreateSubmissionRequest
-SubmissionResponse
-```
-
-### Reviews
-
-```text
-CreateReviewRequest
-ReviewResponse
-```
-
-### Comments
-
-```text
-CreateReviewCommentRequest
-ReviewCommentResponse
-```
-
-### Audit Logs
-
-```text
-AuditLogResponse
-```
-
-Separating DTOs from JPA entities keeps the REST API models independent from the persistence layer.
-
----
-
-# Exception Handling
-
-The services contain custom exceptions and global exception-handling components.
-
-Examples include handling for:
-
-- User not found
-- Invalid credentials
-- Duplicate email
-- Submission not found
-- Review not found
-
-This allows application errors to be handled separately from the main business logic.
-
----
-
-# API Documentation
-
-The authentication and review services include OpenAPI/Swagger support.
-
-Swagger/OpenAPI endpoints are permitted through the security configuration:
-
-```text
-/swagger-ui/**
-/v3/api-docs/**
-```
-
-After starting the relevant service, Swagger UI can be accessed through that service's configured port.
-
----
-
-# Running the Project
-
-## Prerequisites
-
-Install the following:
-
-- Java JDK
-- MySQL
-
-Maven is also supported through the Maven Wrapper included in the service directories.
-
-## 1. Clone the Repository
-
-```bash
-git clone https://github.com/bhumiii083/Revio.git
-cd Revio
-```
-
-## 2. Configure MySQL
-
-Create the required databases for the authentication and review services.
-
-Update the corresponding `application.properties` files with your local database configuration.
-
-**Do not commit real database credentials or JWT secrets to the repository.**
-
-For example, configuration should use environment-specific values rather than hardcoded secrets.
-
-## 3. Start the Discovery Server
-
-Start:
-
-```text
-revio-discovery-server
-```
-
-The Eureka discovery server runs on:
-
-```text
-http://localhost:8761
-```
-
-## 4. Start the Authentication Service
-
-Start:
-
-```text
-revio-auth-service
-```
-
-The authentication service runs on:
-
-```text
-http://localhost:9004
-```
-
-## 5. Start the Review Service
-
-Start:
-
-```text
-revio-review-service
-```
-
-The review service runs on:
-
-```text
-http://localhost:9005
-```
-
-## 6. Start the API Gateway
-
-Start:
-
-```text
-revio-api-gateway
-```
-
-The API Gateway runs on:
-
-```text
-http://localhost:9000
-```
-
-The intended architecture exposes application traffic through the gateway while the individual services register with Eureka.
-
----
-
-# Building the Services
-
-From an individual service directory:
-
-```bash
-./mvnw clean install
-```
-
-On Windows:
-
-```bash
-mvnw.cmd clean install
-```
-
-To run a Spring Boot service directly:
-
-```bash
-./mvnw spring-boot:run
-```
-
----
-
-# API Reference
-
-## Authentication Service
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/auth/register` | Register a user |
-| POST | `/auth/login` | Authenticate and receive a JWT |
-
-## Review Service
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/submissions` | Create a submission |
-| GET | `/submissions/my` | Get submissions for a developer |
-| GET | `/submissions/{id}` | Get a submission |
-| POST | `/reviews/{submissionId}` | Create a review |
-| GET | `/reviews/{submissionId}` | Get reviews for a submission |
-| POST | `/comments/{reviewId}` | Add a review comment |
-| GET | `/comments/{reviewId}` | Get review comments |
-| POST | `/admin/logs` | Create an audit-log entry |
-| GET | `/admin/logs` | Get audit logs |
-
----
-
-# Current Implementation Status
-
-Revio is currently a backend-focused microservices project.
-
-Implemented areas include:
-
-- User registration
-- Password hashing using BCrypt
-- JWT generation and validation
-- Role-aware Spring Security configuration
-- User persistence using JPA
-- Submission creation and retrieval
-- Review creation and retrieval
-- Submission status updates based on review decisions
-- Review comments
-- Audit-log persistence and retrieval
-- Eureka-based service discovery
-- API Gateway
-- OpenAPI/Swagger support
-
-Some role-specific controllers in the authentication service are currently scaffolding/placeholder endpoints and contain TODOs for integration with the review service.
-
-The review-service controllers also currently contain development-time hardcoded developer/reviewer identity values when creating submissions and reviews. These should be replaced with the authenticated user's identity from JWT claims before treating the system as production-ready.
-
----
-
-# Future Improvements
-
-Potential improvements based on the current implementation include:
-
-- Replace hardcoded developer/reviewer IDs and emails with authenticated JWT claims.
-- Fully connect the role-specific developer/reviewer controllers to the review service.
-- Add service-to-service authentication.
-- Add comprehensive automated tests for controllers, services, security and repositories.
-- Add Docker Compose orchestration for the complete microservice stack and MySQL instances.
-- Move database credentials and JWT secrets to environment variables or a secrets manager.
-- Add CI/CD for automated build and test execution.
-- Add a frontend client for developer and reviewer workflows.
-- Expand review-issue tracking using the existing issue-type model.
-- Improve audit logging so business operations automatically create consistent audit events.
-
----
-
-# Security Notes
-
-Configuration files should never contain real database credentials, JWT signing secrets, or other sensitive values in a public repository.
-
-For local development, provide secrets through environment-specific configuration or environment variables and keep those values out of version control.
-
-If credentials or signing secrets have previously been committed to a public repository, they should be rotated.
-
----
-
-# Project Goals
-
-Revio was built to explore:
-
-- Spring Boot microservices
-- REST API design
-- Service discovery
-- API Gateway architecture
-- JWT-based authentication
-- Role-based authorization
-- Relational persistence with JPA/MySQL
-- Layered application architecture
-- DTO/entity separation
-- Code-review workflow modeling
-- Audit logging
+| Auth (public) | `POST /auth/register` (DEVELOPER/REVIEWER only), `/auth/login`, `/auth/refresh`, `/auth/logout` |
+| Auth (login) | `GET /auth/me`, `POST /auth/change-password`, `PUT /users/me`, `GET /users/{id}` |
+| Admin | `GET/POST /users`, `PUT /users/{id}/role`, `PUT /users/{id}/enabled`, `GET /admin/logs`, `GET /receipts/admin/chain-verify` |
+| Submissions | `POST /submissions`, `GET /submissions/my`, `GET /submissions` (queue), `GET /submissions/{id}`, `POST /submissions/{id}/resubmit` |
+| Sessions | `POST /review-sessions?order=`, `GET /review-sessions/{id}`, `GET …/coverage`, `POST …/events`, `POST …/comments` |
+| Reviews | `POST /reviews/{submissionId}`, `GET /reviews/my`, `GET /reviews/{submissionId}`, `POST/GET /comments/{reviewId}` |
+| Receipts | `GET /receipts/public-key` (public), `GET /receipts/{id}/verify` (public), `GET /receipts/{id}`, `GET /receipts?submissionId=` |
+| GitHub | `POST /github/webhook` (HMAC-signed, public) |
+
+## GitHub integration
+
+1. **Submit by branch/PR.** Give `githubUrl` + `branchName` (+ optional `baseBranch`, `pullRequestNumber`). Revio resolves
+   the head to an exact commit SHA and fetches the `base...head` diff from the GitHub API using `GITHUB_TOKEN`
+   (needs `repo` read + `repo:status` write). Or skip GitHub and paste `diffText`.
+2. **Commit status.** Revio posts `revio/review` on the commit: `pending` when submitted/under review, `success` on
+   approval, `failure` on rejection/changes requested. Mark it required in branch protection and GitHub will block merges
+   that Revio hasn't approved.
+3. **Webhook.** Add a repo webhook → `https://<your-host>/github/webhook`, content type `application/json`, secret =
+   `GITHUB_WEBHOOK_SECRET`, events: Pushes + Pull requests. Signatures (`X-Hub-Signature-256`) are verified.
+   A new push to a reviewed branch marks open sessions `STALE` and sends an approved submission back to `PENDING`,
+   because an approval only covers the exact commit that was reviewed.
+
+## Security fixes vs. the original repo
+
+Self-registration as ADMIN blocked (admin comes from bootstrap env); the fake login in review-service removed; identity
+only from the JWT (never from request bodies); public audit POST removed; hardcoded secrets/DB password replaced by env;
+refresh tokens are hashed, rotated, with reuse detection; login lockout (5 failures / 15 min); generic login errors;
+consistent 401/403 JSON. **The secrets that were committed to the original repo must be treated as leaked — rotate them.**
+
+## Tests
+
+`mvn clean verify`. Pure-logic tests (diff parser, risk/order, coverage policy, hash chain/signatures, JSON) and H2-backed
+Spring integration tests for auth, review and receipt flows.

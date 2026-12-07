@@ -2,6 +2,7 @@ package com.revio.entity;
 
 import java.time.LocalDateTime;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -10,65 +11,44 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name= "audit_logs")
+@Table(name = "audit_logs")
 public class AuditLog {
 
-	@Id
-	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
-	
-	private String action;
-	private String performedBy;
-	private LocalDateTime timestamp;
-	
-	public AuditLog() {
-		// TODO Auto-generated constructor stub
-	}
-	
-	@PrePersist
-	public void prePersist() {
-		timestamp = LocalDateTime.now();
-	}
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-	public AuditLog(Long id, String action, String performedBy, LocalDateTime timestamp) {
-		super();
-		this.id = id;
-		this.action = action;
-		this.performedBy = performedBy;
-		this.timestamp = timestamp;
-	}
+    private String action;
+    private String performedBy;
+    private LocalDateTime timestamp;
 
-	public Long getId() {
-		return id;
-	}
+    @Column(length = 50)
+    private String entityType;
+    private Long entityId;
+    @Column(length = 1000)
+    private String details;
 
-	public void setId(Long id) {
-		this.id = id;
-	}
+    public AuditLog() {
+    }
 
-	public String getAction() {
-		return action;
-	}
+    @PrePersist
+    public void prePersist() {
+        if (timestamp == null) {
+            timestamp = LocalDateTime.now();
+        }
+    }
 
-	public void setAction(String action) {
-		this.action = action;
-	}
-
-	public String getPerformedBy() {
-		return performedBy;
-	}
-
-	public void setPerformedBy(String performedBy) {
-		this.performedBy = performedBy;
-	}
-
-	public LocalDateTime getTimestamp() {
-		return timestamp;
-	}
-
-	public void setTimestamp(LocalDateTime timestamp) {
-		this.timestamp = timestamp;
-	}
-	
-	
+    public Long getId() { return id; }
+    public String getAction() { return action; }
+    public void setAction(String action) { this.action = action; }
+    public String getPerformedBy() { return performedBy; }
+    public void setPerformedBy(String performedBy) { this.performedBy = performedBy; }
+    public LocalDateTime getTimestamp() { return timestamp; }
+    public void setTimestamp(LocalDateTime timestamp) { this.timestamp = timestamp; }
+    public String getEntityType() { return entityType; }
+    public void setEntityType(String entityType) { this.entityType = entityType; }
+    public Long getEntityId() { return entityId; }
+    public void setEntityId(Long entityId) { this.entityId = entityId; }
+    public String getDetails() { return details; }
+    public void setDetails(String details) { this.details = details; }
 }

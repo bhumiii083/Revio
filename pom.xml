@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.revio</groupId>
+  <artifactId>revio-parent</artifactId>
+  <version>0.0.1-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>Revio</name>
+  <description>Revio code review platform - aggregator build</description>
+
+  <!-- Build everything from the repo root:  mvn clean verify
+       Build one service plus what it needs:  mvn -pl revio-review-service -am package -->
+  <modules>
+    <module>revio-common</module>
+    <module>revio-discovery-server</module>
+    <module>revio-api-gateway</module>
+    <module>revio-auth-service</module>
+    <module>revio-review-service</module>
+    <module>revio-receipt-service</module>
+  </modules>
+</project>

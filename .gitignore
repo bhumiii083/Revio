@@ -1,19 +1,12 @@
-# Maven
 target/
-
-# Eclipse
 .classpath
 .project
 .settings/
-
-# Logs
+.metadata/
 *.log
-
-# macOS
 .DS_Store
-
-# IntelliJ (if you ever use it)
 .idea/
-
-# VS Code
 .vscode/
+.env
+receipt-signing-key.properties
+data/

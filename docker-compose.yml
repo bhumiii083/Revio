@@ -1,0 +1,91 @@
+# Run everything:  cp .env.example .env  (fill it in)  &&  docker compose up --build
+# API entry point: http://localhost:9000   Eureka dashboard: http://localhost:8761
+
+x-service-env: &service-env
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (at least 32 characters)}
+  DB_USERNAME: revio
+  DB_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+  EUREKA_URL: http://discovery:8761/eureka/
+  EUREKA_PREFER_IP: "true"
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_USER: revio
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  discovery:
+    build: { context: ., args: { MODULE: revio-discovery-server } }
+    restart: unless-stopped
+    ports: ["8761:8761"]
+
+  auth-service:
+    build: { context: ., args: { MODULE: revio-auth-service } }
+    restart: on-failure
+    depends_on: { mysql: { condition: service_healthy }, discovery: { condition: service_started } }
+    environment:
+      <<: *service-env
+      DB_URL: jdbc:mysql://mysql:3306/revio_auth_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+
+  receipt-service:
+    build: { context: ., args: { MODULE: revio-receipt-service } }
+    restart: on-failure
+    depends_on: { mysql: { condition: service_healthy }, discovery: { condition: service_started } }
+    environment:
+      <<: *service-env
+      DB_URL: jdbc:mysql://mysql:3306/revio_receipt_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      RECEIPT_SIGNING_PRIVATE_KEY: ${RECEIPT_SIGNING_PRIVATE_KEY:-}
+      RECEIPT_SIGNING_PUBLIC_KEY: ${RECEIPT_SIGNING_PUBLIC_KEY:-}
+    volumes:
+      - receipt-keys:/app/data   # holds the generated signing key when no env key is provided
+
+  review-service:
+    build: { context: ., args: { MODULE: revio-review-service } }
+    restart: on-failure
+    depends_on: { mysql: { condition: service_healthy }, discovery: { condition: service_started } }
+    environment:
+      <<: *service-env
+      DB_URL: jdbc:mysql://mysql:3306/revio_review_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      RECEIPT_SERVICE_URL: http://receipt-service:9006
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      GITHUB_DEFAULT_BASE_BRANCH: ${GITHUB_DEFAULT_BASE_BRANCH:-main}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-}
+
+  api-gateway:
+    build: { context: ., args: { MODULE: revio-api-gateway } }
+    restart: on-failure
+    depends_on: [auth-service, review-service, receipt-service]
+    ports: ["9000:9000"]
+    environment:
+      <<: *service-env
+      AUTH_SERVICE_URI: http://auth-service:9004
+      REVIEW_SERVICE_URI: http://review-service:9005
+      RECEIPT_SERVICE_URI: http://receipt-service:9006
+
+  frontend:
+    build:
+      context: ./revio-frontend
+      args:
+        VITE_API_URL: ${PUBLIC_API_URL:-http://localhost:9000}
+    restart: unless-stopped
+    depends_on: [api-gateway]
+    ports: ["3000:80"]
+
+volumes:
+  mysql-data:
+  receipt-keys:
