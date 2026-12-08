@@ -37,6 +37,7 @@ services:
     depends_on: { mysql: { condition: service_healthy }, discovery: { condition: service_started } }
     environment:
       <<: *service-env
+      REVIO_CORS_ENABLED: "false"
       DB_URL: jdbc:mysql://mysql:3306/revio_auth_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
@@ -47,6 +48,7 @@ services:
     depends_on: { mysql: { condition: service_healthy }, discovery: { condition: service_started } }
     environment:
       <<: *service-env
+      REVIO_CORS_ENABLED: "false"
       DB_URL: jdbc:mysql://mysql:3306/revio_receipt_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       RECEIPT_SIGNING_PRIVATE_KEY: ${RECEIPT_SIGNING_PRIVATE_KEY:-}
       RECEIPT_SIGNING_PUBLIC_KEY: ${RECEIPT_SIGNING_PUBLIC_KEY:-}
@@ -59,6 +61,7 @@ services:
     depends_on: { mysql: { condition: service_healthy }, discovery: { condition: service_started } }
     environment:
       <<: *service-env
+      REVIO_CORS_ENABLED: "false"
       DB_URL: jdbc:mysql://mysql:3306/revio_review_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       RECEIPT_SERVICE_URL: http://receipt-service:9006
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}

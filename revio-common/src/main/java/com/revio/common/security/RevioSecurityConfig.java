@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -76,7 +77,8 @@ public class RevioSecurityConfig {
     public SecurityFilterChain revioSecurityFilterChain(
             HttpSecurity http,
             JwtTokenService jwt,
-            CorsConfigurationSource cors,
+            @Qualifier("corsConfigurationSource") CorsConfigurationSource cors,
+            @Value("${revio.cors.enabled:true}") boolean corsEnabled,
             @Value("${revio.security.public-paths:}") String configuredPublicPaths) throws Exception {
 
         List<String> publicPaths = new ArrayList<>(List.of(
@@ -89,7 +91,7 @@ public class RevioSecurityConfig {
 
         http
             .csrf(csrf -> csrf.disable())
-            .cors(c -> c.configurationSource(cors))
+            .cors(c -> { if (corsEnabled) c.configurationSource(cors); else c.disable(); })
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .httpBasic(b -> b.disable())
             .formLogin(f -> f.disable())

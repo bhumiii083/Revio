@@ -23,6 +23,7 @@ public class DiffFile {
     private String oldPath;
     @Column(length = 16)
     private String changeType;
+    @Column(name = "is_binary")
     private boolean binary;
     private int additions;
     private int deletions;
